@@ -29,7 +29,10 @@ export function useProjectorGame(code: string) {
 
   useEffect(() => {
     const socket = createGameSocket(async () => {
-      const { ticket } = await api<{ ticket: string }>("/auth/socket-ticket");
+      const { ticket } = await api<{ ticket: string }>(
+        // Naming the game lets a guest demo host get a ticket for its own game.
+        `/auth/socket-ticket?code=${encodeURIComponent(code)}`,
+      );
       return { ticket };
     });
     socketRef.current = socket;

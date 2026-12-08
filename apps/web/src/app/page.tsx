@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { JoinCodeForm } from "@/components/landing/join-code-form";
+import { TryDemo } from "@/components/landing/try-demo";
 import { ThemeSwitcher } from "@/components/ui/theme-switcher";
 
 const steps = [
@@ -49,6 +50,7 @@ export default function Home() {
             Run a live quiz for a lecture hall, a hackathon or a company all-hands. One screen,
             every phone in the room, results the second the timer hits zero.
           </p>
+          <TryDemo />
         </div>
 
         <div className="relative rounded-lg border border-line-strong bg-surface/90 p-6 sm:p-8">

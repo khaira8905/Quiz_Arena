@@ -19,6 +19,8 @@ const SWEEP_INTERVAL_MS = 60_000;
  */
 export class GameManager {
   private readonly rooms = new Map<string, GameRoom>();
+  /** Guest demo games: the timer that ends each one on schedule. */
+  private readonly demoTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly sweeper: ReturnType<typeof setInterval>;
 
   constructor(
@@ -55,11 +57,38 @@ export class GameManager {
     code: string;
     hostId: string;
     snapshot: QuizSnapshot;
+    demo?: { endsAt: number } | null;
   }): GameRoom {
     if (this.rooms.has(params.code)) throw new Error(`Room ${params.code} already exists`);
     const room = new GameRoom(params, this.outputFor(params.code), this.persistence, this.log);
     this.rooms.set(params.code, room);
+    if (room.demo) {
+      const timer = setTimeout(
+        () => this.endDemo(room),
+        Math.max(0, room.demo.endsAt - Date.now()),
+      );
+      timer.unref();
+      this.demoTimers.set(room.code, timer);
+    }
     return room;
+  }
+
+  /** Guest demo games still running (finished ones only linger for late reconnects). */
+  get activeDemoCount() {
+    let n = 0;
+    for (const room of this.rooms.values()) if (room.demo && !room.isFinished) n++;
+    return n;
+  }
+
+  /**
+   * A demo's time is up: end it wherever it is, so the host and any players see the final
+   * screen. The room then lingers like any finished game and is swept later.
+   */
+  private endDemo(room: GameRoom) {
+    this.demoTimers.delete(room.code);
+    if (this.rooms.get(room.code) !== room || room.isFinished) return;
+    this.log.info({ code: room.code }, "demo game time is up");
+    room.endAbandoned();
   }
 
   findBySession(sessionId: string): GameRoom | undefined {
@@ -77,13 +106,18 @@ export class GameManager {
   remove(code: string) {
     this.rooms.get(code)?.dispose();
     this.rooms.delete(code);
+    const timer = this.demoTimers.get(code);
+    if (timer) clearTimeout(timer);
+    this.demoTimers.delete(code);
   }
 
   private sweep() {
     const now = Date.now();
     for (const [code, room] of this.rooms) {
       const finishedAt = room.finishedTime;
-      if (finishedAt !== null && now - finishedAt > FINISHED_RETENTION_MS) {
+      if (finishedAt === null && room.demo && now >= room.demo.endsAt) {
+        this.endDemo(room);
+      } else if (finishedAt !== null && now - finishedAt > FINISHED_RETENTION_MS) {
         if (!room.resultsPersisted && now - finishedAt < UNSAVED_RETENTION_MS) {
           void room.saveResults();
           continue;

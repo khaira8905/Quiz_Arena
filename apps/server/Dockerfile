@@ -31,4 +31,6 @@ COPY --from=build /app /app
 USER node
 EXPOSE 4000
 # Apply pending migrations, then start. Migrations are idempotent and safe on every boot.
-CMD ["sh", "-c", "cd apps/server && pnpm exec prisma migrate deploy && node dist/index.js"]
+# With SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD set, the seed runs too (also safe to repeat):
+# a way to create the first admin on hosts without a shell. A failed seed doesn't stop the start.
+CMD ["sh", "-c", "cd apps/server && pnpm exec prisma migrate deploy && if [ -n \"$SEED_ADMIN_EMAIL\" ] && [ -n \"$SEED_ADMIN_PASSWORD\" ]; then pnpm db:seed || echo 'seed failed; starting anyway'; fi && node dist/index.js"]

@@ -17,6 +17,13 @@ const envSchema = z.object({
   PUBLIC_WEB_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
   ALLOW_REGISTRATION: boolish,
+  /**
+   * Public guest demo: anyone can start the sample quiz from the landing page, with no
+   * account. Each demo game ends by itself after DEMO_MINUTES; at most DEMO_MAX_GAMES run at once.
+   */
+  DEMO_ENABLED: boolish,
+  DEMO_MAX_GAMES: z.coerce.number().int().min(1).max(50).default(5),
+  DEMO_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
   /** Set when the API sits behind a proxy (Vercel rewrite, Railway, Render, Fly). */
   TRUST_PROXY: boolish,

@@ -22,8 +22,61 @@ function csvCell(value: string | number | null): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+const sessionCounts = { _count: { select: { participants: true } } } as const;
+
+/** Loads a quiz with everything a live game needs (null when it isn't there). */
+export function loadQuizForSession(ctx: AppContext, where: { id: string; ownerId: string }) {
+  return ctx.db.quiz.findFirst({
+    where,
+    include: {
+      questions: {
+        include: {
+          options: { orderBy: { order: "asc" } },
+          imageAsset: { select: { placeholder: true } },
+        },
+        orderBy: { order: "asc" },
+      },
+    },
+  });
+}
+
+/**
+ * Opens a lobby: stores the session under `hostId` and creates its live room. A guest demo
+ * passes `room`: its in-memory host key (what the host's socket ticket names) and end time.
+ */
+export async function openSession(
+  ctx: AppContext,
+  quiz: NonNullable<Awaited<ReturnType<typeof loadQuizForSession>>>,
+  hostId: string,
+  room?: { hostKey: string; demo: { endsAt: number } },
+) {
+  const snapshot = buildSnapshot(quiz);
+  const code = await ctx.games.allocateCode(
+    async (c) =>
+      (await ctx.db.quizSession.count({ where: { code: c, status: { in: [...ACTIVE] } } })) > 0,
+  );
+  const session = await ctx.db.quizSession.create({
+    data: {
+      code,
+      quizId: quiz.id,
+      hostId,
+      quizTitle: quiz.title,
+      quizSnapshot: snapshot as unknown as object,
+    },
+    include: sessionCounts,
+  });
+  ctx.games.create({
+    sessionId: session.id,
+    code,
+    hostId: room?.hostKey ?? hostId,
+    snapshot,
+    demo: room?.demo ?? null,
+  });
+  return session;
+}
+
 export function sessionRoutes(app: FastifyInstance, ctx: AppContext) {
-  const counts = { _count: { select: { participants: true } } } as const;
+  const counts = sessionCounts;
 
   const ownedSession = async (userId: string, id: string) => {
     const session = await ctx.db.quizSession.findFirst({
@@ -37,36 +90,9 @@ export function sessionRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/api/sessions", async (req, reply) => {
     const userId = await requireUser(ctx, req);
     const { quizId } = sessionCreateSchema.parse(req.body);
-    const quiz = await ctx.db.quiz.findFirst({
-      where: { id: quizId, ownerId: userId },
-      include: {
-        questions: {
-          include: {
-            options: { orderBy: { order: "asc" } },
-            imageAsset: { select: { placeholder: true } },
-          },
-          orderBy: { order: "asc" },
-        },
-      },
-    });
+    const quiz = await loadQuizForSession(ctx, { id: quizId, ownerId: userId });
     if (!quiz) throw new AppError("NOT_FOUND", "Quiz not found.");
-
-    const snapshot = buildSnapshot(quiz);
-    const code = await ctx.games.allocateCode(
-      async (c) =>
-        (await ctx.db.quizSession.count({ where: { code: c, status: { in: [...ACTIVE] } } })) > 0,
-    );
-    const session = await ctx.db.quizSession.create({
-      data: {
-        code,
-        quizId: quiz.id,
-        hostId: userId,
-        quizTitle: quiz.title,
-        quizSnapshot: snapshot as unknown as object,
-      },
-      include: counts,
-    });
-    ctx.games.create({ sessionId: session.id, code, hostId: userId, snapshot });
+    const session = await openSession(ctx, quiz, userId);
     return reply.code(201).send({ session: sessionDto(session) });
   });
 

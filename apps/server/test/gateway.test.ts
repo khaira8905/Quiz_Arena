@@ -137,6 +137,37 @@ describe("socket gateway", () => {
     expect(await call(host, "host:attach", { code: "QA123456" })).toMatchObject({ ok: true });
   });
 
+  it("lets a guest demo ticket run its own game and no other", async () => {
+    games.create({
+      sessionId: "sess_a",
+      code: "QA111111",
+      hostId: "demo:guest-a",
+      snapshot: makeSnapshot({}, 2),
+      demo: { endsAt: Date.now() + 60_000 },
+    });
+    games.create({
+      sessionId: "sess_b",
+      code: "QA222222",
+      hostId: "demo:guest-b",
+      snapshot: makeSnapshot({}, 2),
+      demo: { endsAt: Date.now() + 60_000 },
+    });
+    const guest = await client({ ticket: await tokens.signSocketTicket("demo:guest-a") });
+    expect(await call(guest, "host:attach", { code: "QA111111" })).toMatchObject({ ok: true });
+    expect(await call(guest, "projector:attach", { code: "QA111111" })).toMatchObject({
+      ok: true,
+    });
+    for (const event of ["host:attach", "projector:attach"] as const)
+      expect(await call(guest, event, { code: "QA222222" })).toMatchObject({
+        ok: false,
+        error: { code: "FORBIDDEN" },
+      });
+    expect(await call(guest, "host:command", { code: "QA222222", command: "END" })).toMatchObject({
+      ok: false,
+      error: { code: "FORBIDDEN" },
+    });
+  });
+
   it("serves the stage only to the host, and only audience-safe data", async () => {
     createGame({ readingMode: "OFF" });
     const anonymous = await client();

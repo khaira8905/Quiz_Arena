@@ -3,11 +3,13 @@ import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 
 export const SESSION_COOKIE = "qa_session";
+/** Guest demo: lets this browser host one demo game, and nothing else. */
+export const DEMO_COOKIE = "qa_demo";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 /** Socket tickets are single-purpose and short-lived: fetched over the cookie-authenticated API, used once on connect. */
 const SOCKET_TICKET_TTL_SECONDS = 60;
 
-type Purpose = "session" | "socket" | "oauth";
+type Purpose = "session" | "socket" | "oauth" | "demo";
 
 export class TokenService {
   private readonly key: Uint8Array;
@@ -48,6 +50,36 @@ export class TokenService {
 
   signSocketTicket(userId: string) {
     return this.sign(userId, "socket", SOCKET_TICKET_TTL_SECONDS);
+  }
+
+  /**
+   * Guest demo host credential. The subject is the room's in-memory host key ("demo:…"),
+   * never a user id, and the token names the one game it may run.
+   */
+  signDemo(hostKey: string, code: string, ttlSeconds: number) {
+    return new SignJWT({ purpose: "demo", code })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(hostKey)
+      .setIssuedAt()
+      .setIssuer("quizarena")
+      .setAudience("quizarena:demo")
+      .setExpirationTime(`${ttlSeconds}s`)
+      .sign(this.key);
+  }
+
+  async verifyDemo(token: string): Promise<{ hostKey: string; code: string } | null> {
+    try {
+      const { payload } = await jwtVerify(token, this.key, {
+        issuer: "quizarena",
+        audience: "quizarena:demo",
+        algorithms: ["HS256"],
+      });
+      if (typeof payload.sub !== "string" || !payload.sub.startsWith("demo:")) return null;
+      if (typeof payload.code !== "string") return null;
+      return { hostKey: payload.sub, code: payload.code };
+    } catch {
+      return null;
+    }
   }
 
   /** OAuth `state`: binds the Google round trip to this user and a one-time nonce cookie. */

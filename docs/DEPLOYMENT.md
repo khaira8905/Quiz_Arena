@@ -78,6 +78,24 @@ DATABASE_URL=… SEED_ADMIN_EMAIL=you@org.edu SEED_ADMIN_PASSWORD='a long passwo
 
 (Or set `ALLOW_REGISTRATION=true` temporarily and call `POST /api/auth/register`.)
 
+With the Docker image (Render, Railway) there's a way without a shell: set `SEED_ADMIN_EMAIL`,
+`SEED_ADMIN_PASSWORD` (10+ characters) and optionally `SEED_ADMIN_NAME` on the service. Every
+boot then runs the seed, which never changes an account that already exists. Once you can sign
+in, delete `SEED_ADMIN_PASSWORD` from the service.
+
+### Guest demo (optional)
+
+`DEMO_ENABLED=true` (set in `render.yaml`) shows **Try a live demo** on the landing page. A
+visitor hosts the sample quiz in their own browser, with the projector preview and QR code,
+and joins from a phone or a second tab. No account is involved:
+
+- The demo games belong to a built-in account (`guest-demo@quizarena.invalid`) that is disabled
+  and has a random password, so nobody can sign in as it. It is hidden from the Team page.
+- The visitor gets a `qa_demo` cookie that can buy a socket ticket for that one game and
+  nothing else. No admin route accepts it.
+- Each demo closes after `DEMO_MINUTES` (default 15), at most `DEMO_MAX_GAMES` (default 5) run
+  at once, and one IP can start 6 per 10 minutes. Demo sessions are deleted after a day.
+
 Check `https://<server>/health` → `{"ok":true,…}`.
 
 ### Images and Google Drive (optional)
@@ -137,4 +155,6 @@ SEED_ADMIN_EMAIL=… SEED_ADMIN_PASSWORD=… pnpm loadtest -- --api https://<ser
 - [ ] `NODE_ENV=production` (secure cookies, JSON logs)
 - [ ] `TRUST_PROXY=true` only when the server is behind the platform's proxy
 - [ ] `ALLOW_REGISTRATION` is off unless you want open sign-up
+- [ ] `DEMO_ENABLED` is on only if you want the public guest demo
+- [ ] `SEED_ADMIN_PASSWORD` is removed from the service once the first admin exists
 - [ ] Database credentials are only in the server's environment, never in Vercel

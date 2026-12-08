@@ -101,6 +101,9 @@ Measured at 500 players: slowest fan-out 134 ms end-to-end on one node.
   cookie is first-party (no third-party cookie problems in Safari).
 - **Socket auth:** sockets can't see the web cookie, so hosts fetch a 60-second, audience-scoped
   ticket from `/api/auth/socket-ticket`. A session token is rejected as a ticket and vice versa.
+- **Guest demo:** a demo host holds a `qa_demo` cookie naming one game and a random host key
+  (`demo:…`). `/api/auth/socket-ticket?code=…` turns it into a ticket for that key, which only
+  that game's room has; it is not a session, so every admin route still answers 401.
 - **Authorization:** every quiz/question/session query is scoped to the owner; foreign ids return
   404 (no existence leak). Host commands verify `room.hostId === ticket.sub`.
 - **Validation:** Zod on every REST body/query and every socket payload; control characters are

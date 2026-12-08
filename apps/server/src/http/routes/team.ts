@@ -7,6 +7,7 @@ import { AppError } from "../../lib/errors";
 import { PasswordGate } from "../../lib/login-guard";
 import { requireAdmin, type AppContext } from "../context";
 import { userDto } from "../mappers";
+import { DEMO_EMAIL } from "./demo";
 
 const idParams = z.object({ id: z.string().min(1).max(64) });
 
@@ -33,6 +34,8 @@ export function teamRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/team", async (req) => {
     await requireAdmin(ctx, req);
     const users = await ctx.db.user.findMany({
+      // The guest demo's account is the server's, not a team member.
+      where: { email: { not: DEMO_EMAIL } },
       include: withCounts,
       orderBy: { createdAt: "asc" },
     });

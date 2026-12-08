@@ -26,3 +26,5 @@ services:
         sync: false # e.g. https://quiz-arena.vercel.app
       - key: ALLOW_REGISTRATION
         sync: false # set to true only while creating the first admin
+      - key: DEMO_ENABLED
+        value: "true" # the landing page's "Try a live demo"; see docs/DEPLOYMENT.md

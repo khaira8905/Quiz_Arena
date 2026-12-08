@@ -231,6 +231,8 @@ export interface HostView {
   /** Lobby choice: one timer for every question, or null for per-question timers. */
   timerOverrideSec: number | null;
   availableCommands: HostCommand[];
+  /** Set for a guest demo game: it ends by itself at endsAt (server ms). */
+  demo: { endsAt: number } | null;
 }
 
 /**

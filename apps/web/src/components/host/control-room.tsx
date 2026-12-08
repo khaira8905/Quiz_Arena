@@ -37,6 +37,7 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { Badge, Kbd, Spinner, StatusScreen } from "@/components/ui/misc";
 import { ThemeSwitcher } from "@/components/ui/theme-switcher";
 import { cn } from "@/lib/cn";
+import { serverNow } from "@/lib/clock";
 import { displayHost, joinUrl, pad2 } from "@/lib/format";
 import {
   COMMAND_LABELS,
@@ -62,7 +63,7 @@ const CONFIRM: HostCommand[] = ["SKIP", "END"];
  * the answer key, live answer split, player status, controls — next to a live preview of
  * the real projector stage. The stage itself runs in its own window (/host/[code]/projector).
  */
-export function HostControlRoom({ code }: { code: string }) {
+export function HostControlRoom({ code, demo = false }: { code: string; demo?: boolean }) {
   const { view, connection, error, command, kick, updateSettings } = useHostGame(code);
   useKeepServerAwake();
   const preview = useRef<ProjectorPreviewHandle>(null);
@@ -102,14 +103,14 @@ export function HostControlRoom({ code }: { code: string }) {
   );
 
   const openProjector = useCallback(() => {
-    const url = `/host/${encodeURIComponent(code)}/projector`;
+    const url = `/host/${encodeURIComponent(code)}/projector${demo ? "?demo=1" : ""}`;
     const win = window.open(url, `qa-projector-${code}`);
     if (!win)
       toast("Your browser blocked the new window", {
         description: "Allow pop-ups for this site, or open the projector link manually.",
         action: { label: "Copy link", onClick: () => void copy(`${location.origin}${url}`) },
       });
-  }, [code]);
+  }, [code, demo]);
 
   // Keyboard: the laptop drives the game without hunting for buttons.
   useEffect(() => {
@@ -140,7 +141,7 @@ export function HostControlRoom({ code }: { code: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [view, busy, confirm, kickTarget, request, openProjector]);
 
-  if (error && !view) return <AttachError code={code} error={error} />;
+  if (error && !view) return <AttachError code={code} error={error} demo={demo} />;
   if (!view) {
     return (
       <div className="grid h-dvh place-items-center bg-bg">
@@ -162,7 +163,7 @@ export function HostControlRoom({ code }: { code: string }) {
       {/* ------------------------------------------------------------ top bar */}
       <header className="sticky top-0 z-30 border-b border-line bg-bg/95 backdrop-blur">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-3">
-          <Link href="/admin" aria-label="Dashboard">
+          <Link href={view.demo ? "/" : "/admin"} aria-label={view.demo ? "Home" : "Dashboard"}>
             <Logo size="sm" />
           </Link>
           <span className="h-5 w-px bg-line-strong" />
@@ -220,6 +221,8 @@ export function HostControlRoom({ code }: { code: string }) {
           </div>
         </div>
       </header>
+
+      {view.demo && <DemoBanner view={view} endsAt={view.demo.endsAt} />}
 
       <div className="grid grid-cols-1 items-start gap-5 p-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(24rem,1fr)]">
         {/* ------------------------------------------------------------ main */}
@@ -348,7 +351,11 @@ export function HostControlRoom({ code }: { code: string }) {
               >
                 <Copy className="h-4 w-4" /> Copy join link
               </Button>
-              {finished ? (
+              {finished && view.demo ? (
+                <Link href="/" className={buttonClasses({ variant: "outline", size: "sm" })}>
+                  <Square className="h-4 w-4" /> Close the demo
+                </Link>
+              ) : finished ? (
                 <Link
                   href={`/admin/sessions/${view.sessionId}`}
                   className={buttonClasses({ variant: "outline", size: "sm" })}
@@ -572,6 +579,64 @@ function Control({
   );
 }
 
+/**
+ * Guest demo: says what this screen is, how to join as a player, and when the game closes.
+ */
+function DemoBanner({ view, endsAt }: { view: HostView; endsAt: number }) {
+  const [left, setLeft] = useState(() => Math.max(0, endsAt - serverNow()));
+  useEffect(() => {
+    const tick = () => setLeft(Math.max(0, endsAt - serverNow()));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [endsAt]);
+  const minutes = Math.floor(left / 60_000);
+  const seconds = Math.floor((left % 60_000) / 1000);
+  const playerUrl = `/play?game=${encodeURIComponent(view.code)}`;
+  return (
+    <section
+      aria-label="About this demo"
+      className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-accent/40 bg-accent-soft px-5 py-3 text-body-sm"
+    >
+      <Badge tone="accent">Live demo</Badge>
+      <p className="min-w-0 flex-1 text-fg">
+        {view.phase === "FINISHED" ? (
+          <>
+            That&apos;s the whole game. Reveal the podium place by place, then close the demo. You
+            can start another one from the home page.
+          </>
+        ) : (
+          <>
+            {view.phase === "LOBBY"
+              ? "You are the host. Join as a player by scanning the QR code on the projector with your phone, or "
+              : "Press Space or the big button to move the game on. Late joiners can still scan the QR code, or "}
+            <a
+              href={playerUrl}
+              target="_blank"
+              rel="noopener"
+              className="font-semibold text-accent underline underline-offset-2"
+            >
+              open the player screen in a new tab
+            </a>
+            {view.phase === "LOBBY" ? (
+              <>
+                . Then press <strong>Start game</strong>.
+              </>
+            ) : (
+              "."
+            )}
+          </>
+        )}
+      </p>
+      <p className="numeric text-fg-2" aria-live="off">
+        {view.phase === "FINISHED"
+          ? "Demo finished"
+          : `Closes in ${minutes}:${String(seconds).padStart(2, "0")}`}
+      </p>
+    </section>
+  );
+}
+
 function JoinCard({ view }: { view: HostView }) {
   const url = joinUrl(view.code);
   return (
@@ -595,32 +660,48 @@ function JoinCard({ view }: { view: HostView }) {
   );
 }
 
-function AttachError({ code, error }: { code: string; error: { code: string; message: string } }) {
-  const copy = {
-    UNAUTHORIZED: {
-      title: "Sign in to host",
-      description: "The control room is only available to the game's host.",
-      href: `/admin/login?next=${encodeURIComponent(`/host/${code}`)}`,
-      cta: "Sign in",
-    },
-    FORBIDDEN: {
-      title: "This isn't your game",
-      description: "Only the organiser who opened this arena can run it.",
-      href: "/admin",
-      cta: "Go to dashboard",
-    },
-    INVALID_GAME_CODE: {
-      title: "Game not found",
-      description: `No live game uses ${code}. It may have ended or the server restarted.`,
-      href: "/admin/sessions",
-      cta: "View sessions",
-    },
-  }[error.code as "UNAUTHORIZED" | "FORBIDDEN" | "INVALID_GAME_CODE"] ?? {
-    title: "Can't open the control room",
-    description: error.message,
-    href: "/admin",
-    cta: "Back to dashboard",
-  };
+function AttachError({
+  code,
+  error,
+  demo,
+}: {
+  code: string;
+  error: { code: string; message: string };
+  demo: boolean;
+}) {
+  const copy = demo
+    ? {
+        title: "This demo has ended",
+        description:
+          "Demo games close after 15 minutes, and each one runs in the browser that started it. You can start a new one from the home page.",
+        href: "/",
+        cta: "Back to home",
+      }
+    : ({
+        UNAUTHORIZED: {
+          title: "Sign in to host",
+          description: "The control room is only available to the game's host.",
+          href: `/admin/login?next=${encodeURIComponent(`/host/${code}`)}`,
+          cta: "Sign in",
+        },
+        FORBIDDEN: {
+          title: "This isn't your game",
+          description: "Only the organiser who opened this arena can run it.",
+          href: "/admin",
+          cta: "Go to dashboard",
+        },
+        INVALID_GAME_CODE: {
+          title: "Game not found",
+          description: `No live game uses ${code}. It may have ended or the server restarted.`,
+          href: "/admin/sessions",
+          cta: "View sessions",
+        },
+      }[error.code as "UNAUTHORIZED" | "FORBIDDEN" | "INVALID_GAME_CODE"] ?? {
+        title: "Can't open the control room",
+        description: error.message,
+        href: "/admin",
+        cta: "Back to dashboard",
+      });
   return (
     <StatusScreen
       eyebrow={`Game ${code}`}

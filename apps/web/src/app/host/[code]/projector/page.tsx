@@ -12,8 +12,8 @@ export default async function ProjectorPage({
   searchParams,
 }: {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ preview?: string }>;
+  searchParams: Promise<{ preview?: string; demo?: string }>;
 }) {
-  const [{ code }, { preview }] = await Promise.all([params, searchParams]);
-  return <ProjectorStage code={code.toUpperCase()} preview={preview === "1"} />;
+  const [{ code }, { preview, demo }] = await Promise.all([params, searchParams]);
+  return <ProjectorStage code={code.toUpperCase()} preview={preview === "1"} demo={demo === "1"} />;
 }

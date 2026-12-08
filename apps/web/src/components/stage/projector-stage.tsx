@@ -22,7 +22,16 @@ const IDLE_MS = 2500;
  * (Space continues, F toggles fullscreen). With `preview`, it's the muted, input-free copy
  * the control room embeds, so the host sees exactly what the room sees.
  */
-export function ProjectorStage({ code, preview }: { code: string; preview: boolean }) {
+export function ProjectorStage({
+  code,
+  preview,
+  demo = false,
+}: {
+  code: string;
+  preview: boolean;
+  /** A guest demo's stage: errors point home, not to the admin sign-in. */
+  demo?: boolean;
+}) {
   const { view, connection, error, command } = useProjectorGame(code);
   useKeepServerAwake();
   const soundOn = useSyncExternalStore(
@@ -100,31 +109,39 @@ export function ProjectorStage({ code, preview }: { code: string; preview: boole
   }, [preview, view, command, toggleFullscreen]);
 
   if (error && !view) {
-    const copy = {
-      UNAUTHORIZED: {
-        title: "Sign in to project",
-        description: "The projector screen opens from the host's own browser.",
-        href: `/admin/login?next=${encodeURIComponent(`/host/${code}/projector`)}`,
-        cta: "Sign in",
-      },
-      FORBIDDEN: {
-        title: "This isn't your game",
-        description: "Only the organiser who opened this arena can project it.",
-        href: "/admin",
-        cta: "Go to dashboard",
-      },
-      INVALID_GAME_CODE: {
-        title: "Game not found",
-        description: `No live game uses ${code}. It may have ended or the server restarted.`,
-        href: "/admin/sessions",
-        cta: "View sessions",
-      },
-    }[error.code as "UNAUTHORIZED" | "FORBIDDEN" | "INVALID_GAME_CODE"] ?? {
-      title: ERROR_COPY[error.code]?.title ?? "Can't open the stage",
-      description: error.message,
-      href: "/admin",
-      cta: "Back to dashboard",
-    };
+    const copy = demo
+      ? {
+          title: "This demo has ended",
+          description:
+            "Demo games close after 15 minutes. You can start a new one from the home page.",
+          href: "/",
+          cta: "Back to home",
+        }
+      : ({
+          UNAUTHORIZED: {
+            title: "Sign in to project",
+            description: "The projector screen opens from the host's own browser.",
+            href: `/admin/login?next=${encodeURIComponent(`/host/${code}/projector`)}`,
+            cta: "Sign in",
+          },
+          FORBIDDEN: {
+            title: "This isn't your game",
+            description: "Only the organiser who opened this arena can project it.",
+            href: "/admin",
+            cta: "Go to dashboard",
+          },
+          INVALID_GAME_CODE: {
+            title: "Game not found",
+            description: `No live game uses ${code}. It may have ended or the server restarted.`,
+            href: "/admin/sessions",
+            cta: "View sessions",
+          },
+        }[error.code as "UNAUTHORIZED" | "FORBIDDEN" | "INVALID_GAME_CODE"] ?? {
+          title: ERROR_COPY[error.code]?.title ?? "Can't open the stage",
+          description: error.message,
+          href: "/admin",
+          cta: "Back to dashboard",
+        });
     return (
       <StatusScreen
         eyebrow={`Game ${code}`}

@@ -102,6 +102,8 @@ export class GameRoom {
   readonly code: string;
   readonly hostId: string;
   readonly createdAt = Date.now();
+  /** Guest demo games end by themselves at endsAt (see GameManager). */
+  readonly demo: { endsAt: number } | null;
 
   private phase: GamePhase = "LOBBY";
   private paused = false;
@@ -141,7 +143,13 @@ export class GameRoom {
   private readonly emitCounts: ReturnType<typeof throttle>;
 
   constructor(
-    params: { sessionId: string; code: string; hostId: string; snapshot: QuizSnapshot },
+    params: {
+      sessionId: string;
+      code: string;
+      hostId: string;
+      snapshot: QuizSnapshot;
+      demo?: { endsAt: number } | null;
+    },
     private readonly output: RoomOutput,
     private readonly persistence: GamePersistence,
     private readonly log: Logger,
@@ -150,6 +158,7 @@ export class GameRoom {
     this.code = params.code;
     this.hostId = params.hostId;
     this.snapshot = params.snapshot;
+    this.demo = params.demo ?? null;
     this.emitProgress = throttle(() => this.sendProgress(), 150);
     this.emitCounts = throttle(() => this.sendCounts(), 400);
   }
@@ -1051,6 +1060,7 @@ export class GameRoom {
       podiumStep: this.podiumStep,
       timerOverrideSec: this.timerOverrideSec,
       availableCommands: this.availableCommands(),
+      demo: this.demo,
     };
   }
 
